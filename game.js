@@ -14,10 +14,12 @@
  *  - مرحلهٔ ۱ (آشنایی) کامل + پیشرفت به مرحلهٔ ۲ (دوستی)؛ مرحلهٔ ۲ پنجرهٔ
  *    بوس کوتاه‌تر و خلق‌وخوی دمدمی‌تری دارد
  *  - رویداد پروانه: حواس کرم را پرت می‌کند؛ کلیک روی پروانه = حسادت
+ *  - رویداد سیب: از بالا می‌افتد؛ با کشیدن به سمت دهان کرم خورده می‌شود و
+ *    پنجرهٔ بوس بعدی را طولانی‌تر می‌کند
  *  - اسم کرم (قابل تغییر در صفحهٔ شروع)
  *
  * موکول به ساخت کامل: مرحله‌های ۳ تا ۵، سه پایان کامل، رویدادهای
- * میوه / کرم رقیب / باران، آیتم‌های بازشدنی (کلاه، پاپیون، عینک، رنگ).
+ * کرم رقیب / باران، آیتم‌های بازشدنی (کلاه، پاپیون، عینک، رنگ).
  */
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +45,9 @@ const GOLDEN_MIN = 150, GOLDEN_MAX = 560; // پنجرهٔ سرعت طلایی (�
 const LOVE_KISS_TRIGGER = 70;              // عشق لازم برای باز شدن پنجرهٔ بوس
 const KISS_COOLDOWN = 3.0;                 // ثانیه مکث بین دو پنجرهٔ بوس
 const SULK_TIME = 2.2;                     // مدت قهر (ثانیه)
+const APPLE_RADIUS = 13;                   // شعاع سیب (~۲۶ پیکسل قطر)
+const APPLE_FALL_SPEED = 72;               // سرعت افتادن سیب (واحد منطقی/ثانیه)
+const APPLE_KISS_BONUS = 1.5;              // افزایش مدت پنجرهٔ بوس بعدی پس از خوردن سیب
 const STAGES = [
   null,
   { name: 'آشنایی', kissWindow: 3.0, moodiness: 1.0 },
@@ -72,6 +77,8 @@ function freshState(name) {
     favSeg: 2,                // نقطهٔ محبوب فعلی (شمارهٔ حلقه)
     favTimer: 14,
     butterfly: { active: false, fleeing: false, x: 0, y: 140, dir: 1, flap: 0, nextIn: 12 },
+    apple: { active: false, dragging: false, x: 0, y: 0, r: APPLE_RADIUS, nextIn: 20 },
+    kissBonus: 0,
     particles: [],
     headTurn: 0,              // 0 = پشت به بیننده، 1 = رو به بیننده
     nextBeat: 0,
@@ -115,6 +122,10 @@ function kissSound() {
   setTimeout(() => tone(880, 990, 0.09, 0.2, 'sine'), 90);
 }
 function crySound() { tone(420, 190, 0.55, 0.22, 'sine'); }
+function eatSound() {
+  tone(480, 640, 0.09, 0.25, 'sine');
+  setTimeout(() => tone(620, 820, 0.1, 0.22, 'sine'), 80);
+}
 function stageSound() {
   [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, f, 0.16, 0.25, 'triangle'), i * 110));
 }
@@ -269,6 +280,28 @@ function onButterflyClick() {
   if (S.upset >= 100) triggerSulk('upset');
 }
 
+function isAppleAtMouth(a) {
+  const hp = headPos();
+  const lp = lipPos();
+  return Math.hypot(a.x - hp.x, a.y - hp.y) <= hp.r + a.r ||
+         Math.hypot(a.x - lp.x, a.y - lp.y) <= 34 + a.r;
+}
+
+function eatApple() {
+  const a = S.apple;
+  a.active = false;
+  a.dragging = false;
+  a.nextIn = 25 + Math.random() * 15;
+  S.love = clamp(S.love + 10, 0, 100);
+  S.kissBonus = APPLE_KISS_BONUS;
+  eatSound();
+  const hp = headPos();
+  for (let i = 0; i < 6; i++) {
+    spawnHeart(hp.x + (Math.random() * 36 - 18), hp.y - 10 - Math.random() * 16, false);
+  }
+  showToast('سیب رو خورد! پنجرهٔ بوس بعدی طولانیتره');
+}
+
 function showEnd() {
   els.endText.textContent = S.name + ' سه بار قهر کرد و رفت… دوباره امتحان کن، این بار آروم‌تر نازش کن!';
   els.endOverlay.classList.remove('hidden');
@@ -294,6 +327,28 @@ function update(dt) {
     if (b.x < -90 || b.x > LW + 90) {
       b.active = false;
       b.nextIn = 18 + Math.random() * 12;
+    }
+  }
+
+  // سیب
+  const a = S.apple;
+  if (!a.active) {
+    if (S.state === 'playing') a.nextIn -= dt;
+    if (a.nextIn <= 0 && S.state === 'playing' && !S.kissWindow) {
+      a.active = true;
+      a.dragging = false;
+      a.x = 120 + Math.random() * (LW - 240);
+      a.y = -a.r;
+    }
+  } else {
+    if (S.state !== 'playing') a.dragging = false;
+    if (!a.dragging) {
+      a.y += APPLE_FALL_SPEED * dt;
+      if (a.y >= groundY()) {
+        a.active = false;
+        a.nextIn = 25 + Math.random() * 15;
+        if (S.state !== 'leaving') showToast('سیب افتاد زمین');
+      }
     }
   }
 
@@ -340,7 +395,8 @@ function update(dt) {
 
     // باز شدن پنجرهٔ بوس
     if (!S.kissWindow && S.love >= LOVE_KISS_TRIGGER && S.time - S.lastKissAt > KISS_COOLDOWN) {
-      const dur = STAGES[S.stage].kissWindow;
+      const dur = STAGES[S.stage].kissWindow + S.kissBonus;
+      S.kissBonus = 0;
       S.kissWindow = { until: S.time + dur, duration: dur };
       S.nextBeat = S.time;
       showToast('برگشت! زود باش، بوسش کن! 💋');
@@ -395,6 +451,8 @@ function updateHint() {
   else if (S.state === 'leaving') t = 'داره می‌ره… 💔';
   else if (S.state === 'ended') t = '';
   else if (S.kissWindow) t = 'زود باش! روی لبش کلیک کن! 💋';
+  else if (S.apple.active && S.apple.dragging) t = 'سیب رو بکش سمت دهن کرم و رها کن! 🍎';
+  else if (S.apple.active) t = 'سیب داره می‌افته! با ماوس بکشش سمت دهن کرم 🍎';
   else if (S.butterfly.active && !S.butterfly.fleeing) t = 'پروانه حواسش رو پرت کرده… ناز کمتر اثر می‌کنه!';
   else if (S.petting && S.pointer.onBody) {
     if (S.speed > GOLDEN_MAX) t = 'آهسته‌تر! داری عصبی‌ش می‌کنی 😬';
@@ -711,6 +769,53 @@ function drawButterfly() {
   ctx.restore();
 }
 
+function drawApple() {
+  const a = S.apple;
+  if (!a.active) return;
+  const r = a.r;
+  ctx.save();
+  ctx.translate(a.x, a.y);
+
+  // بدنهٔ سیب (~۲۶ پیکسل قطر)
+  const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.15, 0, 0, r);
+  grad.addColorStop(0, '#ff7b7b');
+  grad.addColorStop(0.55, '#e83845');
+  grad.addColorStop(1, '#b81d2a');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(120, 20, 30, 0.55)';
+  ctx.stroke();
+
+  // برق روی سیب
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.35, -r * 0.32, r * 0.28, r * 0.16, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // چوب سیب
+  ctx.strokeStyle = '#6b4226';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -r + 2);
+  ctx.quadraticCurveTo(1, -r - 5, 3, -r - 7);
+  ctx.stroke();
+
+  // برگ کوچک سبز
+  ctx.fillStyle = '#6cc24a';
+  ctx.strokeStyle = '#3f7d2c';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.ellipse(6, -r - 4, 6, 3.2, -0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawParticles() {
   for (const p of S.particles) {
     const a = clamp(p.life / p.maxLife, 0, 1);
@@ -761,6 +866,7 @@ function draw() {
   ctx.translate(leaveX, 0);
   drawButterfly();
   drawWorm();
+  drawApple();
   drawParticles();
   drawPointerFx();
   if (S.kissWindow) drawKissTarget();
@@ -780,9 +886,13 @@ function updatePointerBody(p) {
 }
 
 function updateCursor(p) {
-  if (S.kissWindow) {
+  if (S.apple.active && S.apple.dragging) {
+    canvas.style.cursor = 'grabbing';
+  } else if (S.kissWindow) {
     const lp = lipPos();
     canvas.style.cursor = Math.hypot(p.x - lp.x, p.y - lp.y) < 34 ? 'pointer' : 'default';
+  } else if (S.apple.active && Math.hypot(p.x - S.apple.x, p.y - S.apple.y) < S.apple.r + 15) {
+    canvas.style.cursor = 'grab';
   } else if (S.petting && S.pointer.onBody) {
     canvas.style.cursor = 'grabbing';
   } else {
@@ -803,6 +913,20 @@ canvas.addEventListener('pointerdown', (e) => {
     const lp = lipPos();
     if (Math.hypot(p.x - lp.x, p.y - lp.y) < 34) { doKiss(); return; }
   }
+  // بعد سیب (درگ جدا از ناز کردن)
+  const a = S.apple;
+  if (a.active && Math.hypot(p.x - a.x, p.y - a.y) < a.r + 15) {
+    a.dragging = true;
+    a.x = clamp(p.x, a.r, LW - a.r);
+    a.y = clamp(p.y, a.r, LH - a.r);
+    S.petting = false;
+    S.pointer.onBody = false;
+    S.lastPointer = null;
+    S.speed = 0;
+    updateCursor(p);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* نادیده بگیر */ }
+    return;
+  }
   S.petting = true;
   S.lastPointer = { x: p.x, y: p.y, t: performance.now() };
   S.lastMoveAt = performance.now();
@@ -814,6 +938,15 @@ canvas.addEventListener('pointermove', (e) => {
   if (!S) return;
   const p = toLogical(e.clientX, e.clientY);
   const now = performance.now();
+  if (S.apple.active && S.apple.dragging) {
+    S.apple.x = clamp(p.x, S.apple.r, LW - S.apple.r);
+    S.apple.y = clamp(p.y, S.apple.r, LH - S.apple.r);
+    S.pointer.x = p.x; S.pointer.y = p.y;
+    S.lastPointer = null;
+    S.speed = 0;
+    updateCursor(p);
+    return;
+  }
   if (S.lastPointer) {
     const dt = Math.max(1, now - S.lastPointer.t) / 1000;
     const dist = Math.hypot(p.x - S.lastPointer.x, p.y - S.lastPointer.y);
@@ -827,15 +960,38 @@ canvas.addEventListener('pointermove', (e) => {
   updateCursor(p);
 });
 
+function releaseApple(checkEat, e) {
+  if (!S || !S.apple.active || !S.apple.dragging) return;
+  if (e && typeof e.clientX === 'number') {
+    const p = toLogical(e.clientX, e.clientY);
+    S.apple.x = clamp(p.x, S.apple.r, LW - S.apple.r);
+    S.apple.y = clamp(p.y, S.apple.r, LH - S.apple.r);
+  }
+  S.apple.dragging = false;
+  if (checkEat && S.state === 'playing' && isAppleAtMouth(S.apple)) {
+    eatApple();
+  }
+}
+
 function endPetting() {
   if (!S) return;
   S.petting = false;
   S.lastPointer = null;
   S.speed = 0;
 }
-canvas.addEventListener('pointerup', endPetting);
-canvas.addEventListener('pointercancel', endPetting);
-canvas.addEventListener('pointerleave', endPetting);
+canvas.addEventListener('pointerup', (e) => {
+  releaseApple(true, e);
+  endPetting();
+  if (S && e && typeof e.clientX === 'number') updateCursor(toLogical(e.clientX, e.clientY));
+});
+canvas.addEventListener('pointercancel', () => {
+  releaseApple(false);
+  endPetting();
+});
+canvas.addEventListener('pointerleave', () => {
+  releaseApple(false);
+  endPetting();
+});
 
 window.addEventListener('keydown', (e) => {
   if (!S || e.target === els.nameInput) return;
