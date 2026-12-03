@@ -389,7 +389,16 @@ const GARMENT_BANDS = {
   top:    { x0: 0.320, x1: 0.840, y0: 0.320, y1: 0.590, travel: 0.14 },
   bottom: { x0: 0.270, x1: 0.870, y0: 0.590, y1: 0.850, travel: 0.10 },
 };
-const FRONT_KEYS = ['front', 'shy', 'heart', 'bliss', 'kiss', 'holdfirm', 'shycover', 'bottomhold', 'sulk'];
+const FRONT_KEYS = ['front', 'shy', 'heart', 'bliss', 'kiss', 'holdfirm', 'shycover', 'bottomhold', 'sulk', 'vidIdle', 'vidTurn', 'vidSulk'];
+// ناحیه‌های لباس روی فریم‌های ویدیویی (کسری از فریم، اندازه‌گیری‌شده)
+const GARMENT_ZONES_VID = {
+  vidIdle: { top: { x0: 0.30, x1: 0.74, y0: 0.32, y1: 0.48 }, bottom: { x0: 0.28, x1: 0.76, y0: 0.52, y1: 0.67 } },
+  vidTurn: { top: { x0: 0.30, x1: 0.74, y0: 0.32, y1: 0.48 }, bottom: { x0: 0.28, x1: 0.76, y0: 0.52, y1: 0.67 } },
+  vidSulk: { top: { x0: 0.48, x1: 0.74, y0: 0.30, y1: 0.46 }, bottom: { x0: 0.42, x1: 0.72, y0: 0.52, y1: 0.65 } },
+};
+function garmentZonesFor(key) {
+  return GARMENT_ZONES_VID[key] || GARMENT_ZONES;
+}
 const BAND_CANVASES = {};
 function buildBands(key) {
   const img = SPRITES[key];
@@ -434,6 +443,39 @@ for (const k in SPRITE_DEFS) {
   };
   img.src = SPRITE_DEFS[k].src;
   SPRITES[k] = img;
+}
+// ---------- انیمیشن‌های ویدیویی (اسپرایت‌استریپ از کلیپ‌های i2v) ----------
+// فریم‌ها از کلیپ‌های image-to-video بریده و شفاف شده‌اند؛ لنگرها روی
+// فریم نمایندهٔ هر استریپ اندازه‌گیری شده‌اند (کسری از فریم).
+const ANIM_STRIPS = {
+  vidTurn:     { src: 'assets/anim-turn.png',     frames: 17, fw: 313, fh: 440, head: [0.54, 0.16], mouth: [0.44, 0.228] },
+  vidSulk:     { src: 'assets/anim-sulk.png',     frames: 21, fw: 299, fh: 440, head: [0.63, 0.16], mouth: [0.81, 0.245] },
+  vidIdle:     { src: 'assets/anim-idle.png',     frames: 27, fw: 299, fh: 440, head: [0.52, 0.17], mouth: [0.52, 0.265] },
+  vidKissblow: { src: 'assets/anim-kissblow.png', frames: 31, fw: 290, fh: 440, head: [0.50, 0.15], mouth: [0.50, 0.235] },
+};
+let animsSettled = 0;
+for (const k in ANIM_STRIPS) {
+  const st = ANIM_STRIPS[k];
+  st.ready = false;
+  st.img = new Image();
+  st.img.onload = () => { st.ready = true; animsSettled += 1; if (animsSettled >= Object.keys(ANIM_STRIPS).length) document.body.dataset.anims = '1'; };
+  st.img.onerror = () => { st.ready = false; animsSettled += 1; if (animsSettled >= Object.keys(ANIM_STRIPS).length) document.body.dataset.anims = '1'; };
+  st.img.src = st.src;
+}
+function pingpong(t, n) {
+  if (n <= 1) return 0;
+  const period = 2 * (n - 1);
+  const i = ((t % period) + period) % period;
+  return i < n ? i : period - i;
+}
+function vidFrame(key) {
+  const st = ANIM_STRIPS[key];
+  if (!st) return 0;
+  if (key === 'vidTurn') return Math.round(clamp((S.headTurn - 0.10) / 0.90, 0, 1) * (st.frames - 1));
+  if (key === 'vidIdle') return pingpong(Math.floor(S.time * 8), st.frames);
+  if (key === 'vidSulk') return pingpong(Math.floor(Math.max(0, S.time - S.sulkStartT) * 8), st.frames);
+  if (key === 'vidKissblow') return Math.round(clamp((S.time - S.kissblowAnimStart) / 2.2, 0, 1) * (st.frames - 1));
+  return 0;
 }
 function spriteH() { return LH > 600 ? 560 : 455; } // ارتفاع منطقی اسپرایت (عمودی بزرگ‌تر)
 function kScale() { return spriteH() / 360; } // ضریب مقیاس نسبت به اندازهٔ قبلی
@@ -506,6 +548,9 @@ function freshState(name) {
     curLayers: null, prevLayers: null, renderLayers: null, fadeT: 1,
     blissBlend: 0,
     joyUntil: 0, kissblowUntil: 0,
+    kissblowAnimStart: -99, kissblowAnimUntil: 0,  // انیمیشن ویدیویی بوس‌فرستادن
+    frontLingerUntil: 0,      // بعد از بوس مدتی رو به بیننده می‌ماند (idle ویدیویی)
+    sulkStartT: 0, vidKey: null,
     sideFlip: false,
     // انیمیشن رویه‌ای (زندگی و نرمی حرکت مارمولک)
     anim: {
@@ -626,6 +671,12 @@ function groundY() { return LH * 0.86; }
 
 // مستطیل پایهٔ رسم اسپرایت: پاها روی زمین، وسط صحنه (بدون انیمیشن)
 function spriteRect(key) {
+  const strip = ANIM_STRIPS[key];
+  if (strip) {
+    const h = spriteH();
+    const w = h * (strip.fw / strip.fh);
+    return { x: LW / 2 - w / 2, y: groundY() - h, w: w, h: h };
+  }
   const img = SPRITES[key];
   const natH = (img && img.naturalHeight) || 600;
   const natW = (img && img.naturalWidth) || 400;
@@ -650,8 +701,9 @@ function xformPoint(key, fx, fy) {
 }
 
 function anchorOf(key, which) {
-  let fx = SPRITE_DEFS[key][which][0];
-  const fy = SPRITE_DEFS[key][which][1];
+  const def = ANIM_STRIPS[key] || SPRITE_DEFS[key];
+  let fx = def[which][0];
+  const fy = def[which][1];
   if (key === 'side' && S.sideFlip) fx = 1 - fx;
   return xformPoint(key, fx, fy);
 }
@@ -662,7 +714,11 @@ function headPos() {
   return { x: a.x, y: a.y, r: r.h * 0.17 * S.anim.scaleY };
 }
 function mouthPos() { return anchorOf(S.spriteKey, 'mouth'); }
-function lipPos() { return anchorOf('kiss', 'mouth'); } // لب غنچه‌کرده روی اسپرایت بوس
+function lipPos() {
+  // هنگام پنجرهٔ بوس، لب روی فریم نهایی چرخش ویدیویی است
+  if (S && S.kissWindow && ANIM_STRIPS.vidTurn.ready) return anchorOf('vidTurn', 'mouth');
+  return anchorOf('kiss', 'mouth');
+}
 
 // ناحیه‌های محبوب روی بدن: ۱=دم، ۲=پایین کمر، ۳=پشت، ۴=شانه‌ها، ۵=سر
 const FAV_ZONES = [null,
@@ -702,7 +758,26 @@ function faceKey() {
   return 'front';
 }
 
+function idleVideoReady() {
+  // idle ویدیویی فقط در حالت آرامِ روبه‌رو: سیگنال باز، بدون ناز/کشش/پروانه
+  return ANIM_STRIPS.vidIdle.ready && S.state === 'playing' && !S.kissWindow &&
+    S.signal.state === 'open' && !S.petting && S.blissBlend < 0.3 &&
+    S.headTurn > 0.8 && !(S.butterfly.active && !S.butterfly.fleeing) &&
+    !S.reverseKiss && !S.finalKiss && S.time >= S.joyUntil && S.time >= S.kissblowAnimUntil &&
+    !S.garment.pulling && S.garment.top.pull <= 0.02 && S.garment.bottom.pull <= 0.02 &&
+    S.garment.top.state !== 'removed' && S.garment.bottom.state !== 'removed';
+}
+
 function turnLayers() {
+  if (ANIM_STRIPS.vidTurn.ready) {
+    if (S.headTurn <= 0.10) return [{ key: 'back', a: 1 }];
+    if (idleVideoReady()) return [{ key: 'vidIdle', a: 1 }];
+    return [{ key: 'vidTurn', a: 1 }];
+  }
+  return turnLayersStatic();
+}
+
+function turnLayersStatic() {
   const t = S.headTurn, fk = faceKey();
   if (t <= 0.15) return [{ key: 'back', a: 1 }];
   if (t < 0.5) {
@@ -719,7 +794,7 @@ function turnLayers() {
 function targetLayers() {
   if (S.state === 'menu') return [{ key: 'sitting', a: 1 }];
   if (S.state === 'leaving' || S.state === 'ended') return [{ key: 'back', a: 1 }];
-  if (S.state === 'sulking') return [{ key: 'sulk', a: 1 }];
+  if (S.state === 'sulking') return [{ key: ANIM_STRIPS.vidSulk.ready ? 'vidSulk' : 'sulk', a: 1 }];
   if (S.kissWindow) {
     // مرحلهٔ ۴: در ۴۰٪ آخر پنجره دهانش را می‌پوشاند
     if (S.stage === 4) {
@@ -729,11 +804,13 @@ function targetLayers() {
     // غنچهٔ لب با چرخش سر به‌تدریج شکل می‌گیرد
     const w = clamp((S.headTurn - 0.45) / 0.55, 0, 1);
     S.actBlends.kiss = w;
+    if (ANIM_STRIPS.vidTurn.ready) return [{ key: 'vidTurn', a: 1 }];
     return [{ key: 'heart', a: 1 - w }, { key: 'kiss', a: w }];
   }
   if (S.reverseKiss || S.finalKiss) {
     return [{ key: 'heart', a: 1 }];
   }
+  if (S.time < S.kissblowAnimUntil && ANIM_STRIPS.vidKissblow.ready) return [{ key: 'vidKissblow', a: 1 }];
   if (S.time < S.joyUntil) return [{ key: 'joy', a: 1 }];
   if (S.time < S.kissblowUntil) return [{ key: 'kissblow', a: 1 }];
   if (S.garment.selfStage === 1) return [{ key: 'holdfirm', a: 1 }];
@@ -794,6 +871,7 @@ function computeLayers() {
   let best = target[0];
   for (const l of target) if (l.a > best.a) best = l;
   S.spriteKey = best.key;
+  S.vidKey = ANIM_STRIPS[best.key] ? best.key : null;
   return out;
 }
 
@@ -926,14 +1004,15 @@ function updateAnimation(dt) {
     }
   }
   A.rot = idleSway + A.lean + blissSway + sulkRot + bfLean + joyWiggle + pullLean + headTilt + signalRot + tailRot;
-  const breathScale = 0.012 * breath;
+  const vidBreath = S.vidKey === 'vidIdle' ? 0.25 : 1;   // ویدیوی idle خودش نفس می‌کشد
+  const breathScale = 0.012 * breath * vidBreath;
   const crouch = 0.02 * A.anticipation * (S.kissWindow ? 0 : 1);
   const droop = 0.03 * A.sulkBlend;
   A.scaleY = (1 + breathScale - A.squash - crouch - droop - nod - landingSquash) * pop;
   A.scaleX = (1 - breathScale * 0.4 + A.squash * 0.6 + crouch * 0.3 + landingSquash * 0.5) * pop;
   if (A.snapBounceT < 0.3) hopY -= 4 * Math.sin(Math.PI * A.snapBounceT / 0.3);
   A.hopY = hopY;
-  A.bobY = -1.5 * breath - 1.0 * A.blissAmp * Math.sin(S.time * 2.4);
+  A.bobY = -1.5 * breath * vidBreath - 1.0 * A.blissAmp * Math.sin(S.time * 2.4);
 }
 
 // ---------- ذره‌ها ----------
@@ -985,14 +1064,15 @@ function pointerToSpriteFrac(p) {
 function garmentAt(p) {
   if (!garmentKey()) return null;
   const f = pointerToSpriteFrac(p);
+  const zones = garmentZonesFor(garmentKey());
   for (const gk of ['top', 'bottom']) {
-    const z = GARMENT_ZONES[gk];
+    const z = zones[gk];
     if (f.fx >= z.x0 && f.fx <= z.x1 && f.fy >= z.y0 && f.fy <= z.y1) return gk;
   }
   return null;
 }
 function garmentZonePoint(gk) {
-  const z = GARMENT_ZONES[gk];
+  const z = garmentZonesFor(garmentKey() || S.spriteKey)[gk];
   return xformPoint(garmentKey() || S.spriteKey, (z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2);
 }
 function zoneHeartsBurst(gk, n) {
@@ -1275,6 +1355,7 @@ function finishSession() {
 function repairSulk(kind) {
   if (S.state !== 'sulking') return;
   S.state = 'playing';
+  S.frontLingerUntil = S.time + 4;
   S.sulkStreak = 0;                    // قهر ترمیم‌شده زنجیره را می‌شکند
   S.quality.repairs += 1;
   S.upset = 10;
@@ -1300,6 +1381,8 @@ function acceptReverseKiss() {
   S.patience = clamp(S.patience + 25, 0, 100);
   S.upset = 0;
   S.kissblowUntil = S.time + 1.1;
+  S.kissblowAnimStart = S.time; S.kissblowAnimUntil = S.time + 2.2;
+  S.frontLingerUntil = S.time + 5.5;
   S.anim.kissBounceT = 0;
   kissSound();
   const lp = lipPos();
@@ -1317,6 +1400,7 @@ function retreatReverse() {
 function completeFinalKiss() {
   S.finalKiss = null;
   S.kissblowUntil = S.time + 1.4;
+  S.kissblowAnimStart = S.time; S.kissblowAnimUntil = S.time + 2.2;
   S.anim.joyBounceT = 0;
   S.joyUntil = S.time + 2.2;
   kissSound();
@@ -1407,6 +1491,8 @@ function updateEvents(dt) {
 function triggerSulk(reason) {
   if (S.state !== 'playing') return;
   S.state = 'sulking';
+  S.sulkStartT = S.time;
+  S.frontLingerUntil = 0;
   S.kissWindow = null;
   S.sulkUntil = S.time + SULK_TIME;
   S.sulkIdleT = 0;
@@ -1435,6 +1521,8 @@ function doKiss() {
   S.sulkStreak = 0;
   S.totalKisses += 1;
   S.kissblowUntil = S.time + 1.1;   // بوس را پس می‌فرستد
+  S.kissblowAnimStart = S.time; S.kissblowAnimUntil = S.time + 2.2;
+  S.frontLingerUntil = S.time + 5.5;
   S.anim.kissBounceT = 0;           // پرش شادی هم‌زمان با قلب‌ها
   kissSound();
   const lp = lipPos();
@@ -1702,7 +1790,7 @@ function update(dt) {
   updateGarment(dt);
 
   // چرخش سر به‌سمت بیننده
-  const target = (S.kissWindow || S.reverseKiss || S.finalKiss) ? 1 : 0;
+  const target = (S.kissWindow || S.reverseKiss || S.finalKiss || S.time < S.frontLingerUntil) ? 1 : 0;
   S.headTurn += (target - S.headTurn) * Math.min(1, dt * 4);
 
   // ذره‌ها
@@ -1907,8 +1995,10 @@ function drawLizard() {
 
   for (const l of layers) {
     if (l.a <= 0.01) continue;
-    const img = SPRITES[l.key];
+    const strip = ANIM_STRIPS[l.key];
+    const img = strip ? strip.img : SPRITES[l.key];
     if (!img || !img.complete || !img.naturalWidth) continue; // اسپرایت نیامده: هیچ نکش
+    if (strip && !strip.ready) continue;
     const r = spriteRect(l.key);
     ctx.save();
     ctx.globalAlpha = clamp(l.a, 0, 1);
@@ -1917,7 +2007,11 @@ function drawLizard() {
     ctx.scale(A.scaleX, A.scaleY);
     ctx.transform(1, 0, A.skew, 1, 0, 0);
     if (l.key === 'side' && S.sideFlip) ctx.scale(-1, 1);
-    ctx.drawImage(img, -r.w / 2, -r.h, r.w, r.h);
+    if (strip) {
+      ctx.drawImage(img, vidFrame(l.key) * strip.fw, 0, strip.fw, strip.fh, -r.w / 2, -r.h, r.w, r.h);
+    } else {
+      ctx.drawImage(img, -r.w / 2, -r.h, r.w, r.h);
+    }
     // نوار لباس: جابه‌جایی و کشش ملایم بر اساس pullAmount
     const bands = BAND_CANVASES[l.key];
     if (bands) {
@@ -1946,7 +2040,7 @@ function drawLizard() {
   if (A.blushLevel > 0.02) {
     const bk = garmentKey();
     if (bk && bk !== 'side') {
-      const hd = SPRITE_DEFS[bk].head;
+      const hd = (ANIM_STRIPS[bk] || SPRITE_DEFS[bk]).head;
       const rB = spriteRect(bk);
       const pulse = A.blushLevel > 0.6 ? 1 + 0.08 * Math.sin(A.phase) : 1;
       for (const sd of [-1, 1]) {
@@ -2658,10 +2752,12 @@ window.__lizardGame = {
   doKiss: doKiss, eatBerry: eatBerry, triggerSulk: triggerSulk,
   applyLang: applyLang, lang: () => LANG, t: t,
   garmentAt: garmentAt, garmentZonePoint: garmentZonePoint, PULL_CAPS: PULL_CAPS,
+  animStrips: () => ANIM_STRIPS, vidFrame: vidFrame,
   handPos: handPos, setSignal: setSignal, effBand: effBand, startEvent: startEvent,
   startGame: startGame,
 };
 window.__lizardState = () => ({
+  vidKey: S.vidKey, vidFrame: S.vidKey ? vidFrame(S.vidKey) : -1,
   blends: S.actBlends,
   blushLevel: S.anim.blushLevel,
   pullForce: S.garment.pullForce,
