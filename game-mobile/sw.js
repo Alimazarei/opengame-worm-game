@@ -1,6 +1,6 @@
 'use strict';
 /* سرویس‌ورکر «مارمولک عاشق» — کش کامل برای بازی آفلاین */
-const CACHE_NAME = 'lizard-mobile-v9';
+const CACHE_NAME = 'lizard-mobile-v10';
 
 const PRECACHE = [
   './',

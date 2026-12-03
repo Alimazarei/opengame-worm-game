@@ -453,10 +453,10 @@ for (const k in SPRITE_DEFS) {
 // فریم‌ها از کلیپ‌های image-to-video بریده و شفاف شده‌اند؛ لنگرها روی
 // فریم نمایندهٔ هر استریپ اندازه‌گیری شده‌اند (کسری از فریم).
 const ANIM_STRIPS = {
-  vidTurn:     { src: 'assets/anim-turn.png',     frames: 17, fw: 313, fh: 440, head: [0.54, 0.16], mouth: [0.44, 0.228] },
-  vidSulk:     { src: 'assets/anim-sulk.png',     frames: 21, fw: 299, fh: 440, head: [0.63, 0.16], mouth: [0.81, 0.245] },
-  vidIdle:     { src: 'assets/anim-idle.png',     frames: 27, fw: 299, fh: 440, head: [0.52, 0.17], mouth: [0.52, 0.265] },
-  vidKissblow: { src: 'assets/anim-kissblow.png', frames: 31, fw: 290, fh: 440, head: [0.50, 0.15], mouth: [0.50, 0.235] },
+  vidTurn:     { src: 'assets/anim-turn.png',     frames: 35, fw: 277, fh: 392, fps: 24, head: [0.54, 0.16], mouth: [0.44, 0.228] },
+  vidSulk:     { src: 'assets/anim-sulk.png',     frames: 49, fw: 266, fh: 392, fps: 24, head: [0.63, 0.16], mouth: [0.81, 0.245] },
+  vidIdle:     { src: 'assets/anim-idle.png',     frames: 72, fw: 266, fh: 392, fps: 24, head: [0.52, 0.17], mouth: [0.52, 0.265] },
+  vidKissblow: { src: 'assets/anim-kissblow.png', frames: 65, fw: 259, fh: 392, fps: 24, head: [0.50, 0.15], mouth: [0.50, 0.235] },
 };
 let animsSettled = 0;
 for (const k in ANIM_STRIPS) {
@@ -473,14 +473,32 @@ function pingpong(t, n) {
   const i = ((t % period) + period) % period;
   return i < n ? i : period - i;
 }
-function vidFrame(key) {
+// موقعیت کسری در استریپ: پخش با درون‌یابی بین دو فریم همسایه انجام می‌شود
+// تا حرکت ۲۴ فریمی روی نمایشگر ۶۰ هرتزی پیوسته دیده شود (بدون پله).
+function pingpongF(t, n) {
+  if (n <= 1) return 0;
+  const period = 2 * (n - 1);
+  let i = t % period;
+  if (i < 0) i += period;
+  return i <= n - 1 ? i : period - i;
+}
+function vidFrameF(key) {
   const st = ANIM_STRIPS[key];
   if (!st) return 0;
-  if (key === 'vidTurn') return Math.round(clamp((S.headTurn - 0.10) / 0.90, 0, 1) * (st.frames - 1));
-  if (key === 'vidIdle') return pingpong(Math.floor(S.time * 8), st.frames);
-  if (key === 'vidSulk') return pingpong(Math.floor(Math.max(0, S.time - S.sulkStartT) * 8), st.frames);
-  if (key === 'vidKissblow') return Math.round(clamp((S.time - S.kissblowAnimStart) / 2.2, 0, 1) * (st.frames - 1));
+  if (key === 'vidTurn') return clamp((S.headTurn - 0.10) / 0.90, 0, 1) * (st.frames - 1);
+  if (key === 'vidIdle') return pingpongF(S.time * st.fps, st.frames);
+  if (key === 'vidSulk') return pingpongF(Math.max(0, S.time - S.sulkStartT) * st.fps, st.frames);
+  if (key === 'vidKissblow') return clamp((S.time - S.kissblowAnimStart) / 2.2, 0, 1) * (st.frames - 1);
   return 0;
+}
+function vidFrame(key) {
+  return Math.round(vidFrameF(key));
+}
+// شکل‌دهی وزن‌های ترکیب چهره: عبور سریع از ناحیهٔ میانی تا «دو صورت»
+// روی هم نماند (شبح‌دار شدن از ماندن در وزن ۵۰٪ می‌آید).
+function smooth01(x) {
+  x = clamp(x, 0, 1);
+  return x * x * (3 - 2 * x);
 }
 function spriteH() { return 455; } // ارتفاع منطقی اسپرایت ایستاده (اسپرایت‌ها ~۶۰۰ پیکسل‌اند)
 function kScale() { return spriteH() / 360; } // ضریب مقیاس نسبت به اندازهٔ قبلی (برای حلقه/شعاع‌ها)
@@ -549,7 +567,7 @@ function freshState(name) {
     heartsSpawnAcc: 0,
     // اسپرایت‌ها
     spriteKey: 'back',
-    curLayers: null, prevLayers: null, renderLayers: null, fadeT: 1,
+    curLayers: null, prevLayers: null, renderLayers: null, fadeT: 1, fadeDur: 0.12,
     blissBlend: 0,
     joyUntil: 0, kissblowUntil: 0,
     kissblowAnimStart: -99, kissblowAnimUntil: 0,  // انیمیشن ویدیویی بوس‌فرستادن
@@ -781,11 +799,11 @@ function turnLayersStatic() {
   const t = S.headTurn, fk = faceKey();
   if (t <= 0.15) return [{ key: 'back', a: 1 }];
   if (t < 0.5) {
-    const a = (t - 0.15) / 0.35;
+    const a = smooth01((t - 0.15) / 0.35);
     return [{ key: 'back', a: 1 - a }, { key: 'turn', a: a }];
   }
   if (t < 0.85) {
-    const a = (t - 0.5) / 0.35;
+    const a = smooth01((t - 0.5) / 0.35);
     return [{ key: 'turn', a: 1 - a }, { key: fk, a: a }];
   }
   return [{ key: fk, a: 1 }];
@@ -805,7 +823,8 @@ function targetLayers() {
     const w = clamp((S.headTurn - 0.45) / 0.55, 0, 1);
     S.actBlends.kiss = w;
     if (ANIM_STRIPS.vidTurn.ready) return [{ key: 'vidTurn', a: 1 }];
-    return [{ key: 'heart', a: 1 - w }, { key: 'kiss', a: w }];
+    const wk = smooth01(w);
+    return [{ key: 'heart', a: 1 - wk }, { key: 'kiss', a: wk }];
   }
   if (S.reverseKiss || S.finalKiss) {
     return [{ key: 'heart', a: 1 }];
@@ -828,9 +847,10 @@ function targetLayers() {
     const pullRatio = cap > 0 ? clamp(maxPull / cap, 0, 1) : 0;
     if (G.pulling || maxPull > 0.02 || G.pullForce > 0.02 || S.anim.coverBlend > 0.02) {
       const baseKey = S.blissBlend > 0.3 ? 'bliss' : 'front';
-      const shyW = pullRatio * 0.85;
-      const holdW = clamp(G.pullForce, 0, 1);
-      const coverW = clamp(S.anim.coverBlend, 0, 1);
+      // وزن‌ها با smooth01 شکل می‌گیرند تا حالت میانی (دو صورت) نماند
+      const shyW = smooth01(pullRatio) * 0.92;
+      const holdW = smooth01(clamp(G.pullForce, 0, 1));
+      const coverW = smooth01(clamp(S.anim.coverBlend, 0, 1));
       S.actBlends = { base: baseKey, shy: shyW, hold: holdW, cover: coverW, kiss: 0, pullRatio: pullRatio };
       let layers = [{ key: baseKey, a: 1 - shyW }, { key: 'shy', a: shyW }];
       layers = layers.map((l) => ({ key: l.key, a: l.a * (1 - holdW) }));
@@ -842,15 +862,18 @@ function targetLayers() {
     S.actBlends = { base: 'front', shy: 0, hold: 0, cover: 0, kiss: 0, pullRatio: pullRatio };
   }
   if (S.blissBlend > 0.02) {
-    const base = turnLayers().map((l) => ({ key: l.key, a: l.a * (1 - S.blissBlend) }));
-    base.push({ key: 'bliss', a: S.blissBlend });
+    const bw = smooth01(S.blissBlend);
+    const base = turnLayers().map((l) => ({ key: l.key, a: l.a * (1 - bw) }));
+    base.push({ key: 'bliss', a: bw });
     return base;
   }
   if (S.butterfly.active && !S.butterfly.fleeing) return [{ key: 'side', a: 1 }];
   return turnLayers();
 }
 
-// لایه‌های نهایی با محو متقاطع بین حالت‌ها
+// لایه‌های نهایی با محو متقاطع بین حالت‌ها.
+// پنجرهٔ محو کوتاه است (حداکثر ۱۲۰ms؛ حالت‌های خیلی متفاوت ۶۰ms) و با
+// smoothstep رد می‌شود تا تصویر دوتاییِ وسط محو روی صفحه نماند.
 function computeLayers() {
   const target = targetLayers();
   const tKeys = target.map((l) => l.key).join(',');
@@ -858,10 +881,13 @@ function computeLayers() {
   if (tKeys !== cKeys) {
     S.prevLayers = S.renderLayers || target;
     S.fadeT = 0;
+    const prevKeys = new Set((S.prevLayers || []).map((l) => l.key));
+    const shared = target.some((l) => prevKeys.has(l.key));
+    S.fadeDur = shared ? 0.12 : 0.06;
   }
   S.curLayers = target;
-  S.fadeT = Math.min(1, S.fadeT + lastDt / 0.25);
-  const f = S.fadeT;
+  S.fadeT = Math.min(1, S.fadeT + lastDt / (S.fadeDur || 0.12));
+  const f = smooth01(S.fadeT);
   const out = [];
   if (f < 1 && S.prevLayers) {
     for (const l of S.prevLayers) out.push({ key: l.key, a: l.a * (1 - f) });
@@ -943,7 +969,7 @@ function updateAnimation(dt) {
   A.blushLevel += (blushTarget - A.blushLevel) * (1 - Math.exp(-(blushTarget > A.blushLevel ? 3 : 0.8) * dt));
   // ترکیب shycover
   const coverTarget = S.time < S.garment.shycoverUntil ? 1 : 0;
-  A.coverBlend += (coverTarget - A.coverBlend) * (1 - Math.exp(-6 * dt));
+  A.coverBlend += (coverTarget - A.coverBlend) * (1 - Math.exp(-9.5 * dt));
   if (A.snapBounceT < 99) A.snapBounceT += dt;
   A.phase += dt * Math.PI * 2 * freq;
   const breath = Math.sin(A.phase);
@@ -1046,7 +1072,7 @@ function showToast(key, vars) {
 // ---------- مکانیک لباس (کشیدن با پیشرفت رضایت) ----------
 function garmentKey() {
   // لایهٔ روبه‌روی غالب (حتی وسط محو متقاطع) مبنای ناحیه‌های لباس است
-  let best = null, bestA = 0.25;
+  let best = null, bestA = 0.005;  // هر لایهٔ روبه‌روی حاضر لنگر ناحیهٔ لباس است (حتی کم‌رنگ)
   for (const l of (S.renderLayers || [])) {
     if (FRONT_KEYS.includes(l.key) && l.a > bestA) { best = l.key; bestA = l.a; }
   }
@@ -1210,7 +1236,7 @@ function updateGarment(dt) {
       forceTarget = clamp((G.rawPull - cap) * 2.5 + (S.speed > 600 ? 0.4 : 0), 0, 1);
     }
   }
-  G.pullForce += (forceTarget - G.pullForce) * (1 - Math.exp(-(forceTarget > G.pullForce ? 7 : 1.6) * dt));
+  G.pullForce += (forceTarget - G.pullForce) * (1 - Math.exp(-(forceTarget > G.pullForce ? 7 : 3.2) * dt));
   for (const gk of ['top', 'bottom']) {
     const g = G[gk];
     if (g.flyT < 99) g.flyT += dt;
@@ -1666,7 +1692,7 @@ function update(dt) {
   const golden = S.state === 'playing' && !S.kissWindow && S.petting &&
     S.pointer.onBody && inBand(S.speed) && S.signal.state !== 'closed' && S.time > S.signal.beatUntil;
   const blissTarget = golden ? clamp(S.anim.goldenTime / 1.2, 0, 1) : 0;
-  S.blissBlend += (blissTarget - S.blissBlend) * Math.min(1, dt * 3);
+  S.blissBlend += (blissTarget - S.blissBlend) * Math.min(1, dt * 4.5);
 
   if (S.state === 'playing') {
     S.sessionT += dt;
@@ -1792,9 +1818,10 @@ function update(dt) {
 
   updateGarment(dt);
 
-  // چرخش سر به‌سمت بیننده
+  // چرخش سر به‌سمت بیننده — برگشتن آرام‌تر است تا استریپ چرخش نزدیک
+  // سرعت واقعی پخش شود (نرم، بدون پله)؛ برگشتن به پشت سریع‌تر می‌ماند
   const target = (S.kissWindow || S.reverseKiss || S.finalKiss || S.time < S.frontLingerUntil) ? 1 : 0;
-  S.headTurn += (target - S.headTurn) * Math.min(1, dt * 4);
+  S.headTurn += (target - S.headTurn) * Math.min(1, dt * (target > S.headTurn ? 2.4 : 4));
 
   // ذره‌ها
   for (let i = S.particles.length - 1; i >= 0; i--) {
@@ -2015,7 +2042,17 @@ function drawLizard() {
     ctx.transform(1, 0, A.skew, 1, 0, 0);
     if (l.key === 'side' && S.sideFlip) ctx.scale(-1, 1);
     if (strip) {
-      ctx.drawImage(img, vidFrame(l.key) * strip.fw, 0, strip.fw, strip.fh, -r.w / 2, -r.h, r.w, r.h);
+      // درون‌یابی کسری: فریم پایه با آلفای کامل لایه، فریم بعدی با سهم کسری
+      const pos = vidFrameF(l.key);
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(strip.frames - 1, i0 + 1);
+      const fr = pos - i0;
+      ctx.drawImage(img, i0 * strip.fw, 0, strip.fw, strip.fh, -r.w / 2, -r.h, r.w, r.h);
+      if (fr > 0.01 && i1 !== i0) {
+        ctx.globalAlpha = clamp(l.a, 0, 1) * fr;
+        ctx.drawImage(img, i1 * strip.fw, 0, strip.fw, strip.fh, -r.w / 2, -r.h, r.w, r.h);
+        ctx.globalAlpha = clamp(l.a, 0, 1);
+      }
     } else {
       ctx.drawImage(img, -r.w / 2, -r.h, r.w, r.h);
     }
@@ -2758,12 +2795,13 @@ window.__lizardGame = {
   doKiss: doKiss, eatBerry: eatBerry, triggerSulk: triggerSulk,
   applyLang: applyLang, lang: () => LANG, t: t,
   garmentAt: garmentAt, garmentZonePoint: garmentZonePoint, PULL_CAPS: PULL_CAPS,
-  animStrips: () => ANIM_STRIPS, vidFrame: vidFrame,
+  animStrips: () => ANIM_STRIPS, vidFrame: vidFrame, vidFrameF: vidFrameF,
   handPos: handPos, setSignal: setSignal, effBand: effBand, startEvent: startEvent,
   startGame: startGame,
 };
 window.__lizardState = () => ({
   vidKey: S.vidKey, vidFrame: S.vidKey ? vidFrame(S.vidKey) : -1,
+  vidFrameF: S.vidKey ? vidFrameF(S.vidKey) : -1,
   blends: S.actBlends,
   blushLevel: S.anim.blushLevel,
   pullForce: S.garment.pullForce,
