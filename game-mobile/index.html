@@ -18,23 +18,26 @@
 <body>
 <div id="app">
   <header>
-    <h1>🦎 مارمولک عاشق</h1>
-    <div id="stageBadge">مرحله ۱ — آشنایی</div>
+    <h1 data-i18n="title">🦎 مارمولک عاشق</h1>
+    <div class="header-side">
+      <div id="stageBadge">مرحله ۱ — آشنایی</div>
+      <button id="langToggle" class="lang-toggle" type="button">English</button>
+    </div>
   </header>
 
   <div id="meters">
     <div class="meter">
-      <span class="meter-label">❤️ عشق</span>
+      <span class="meter-label" data-i18n="meterLove">❤️ عشق</span>
       <div class="bar"><div id="loveBar" class="fill love"></div></div>
       <span id="loveNum" class="num">0</span>
     </div>
     <div class="meter">
-      <span class="meter-label">😊 حوصله</span>
+      <span class="meter-label" data-i18n="meterPatience">😊 حوصله</span>
       <div class="bar"><div id="patienceBar" class="fill patience"></div></div>
       <span id="patienceNum" class="num">80</span>
     </div>
     <div class="meter">
-      <span class="meter-label">😠 ناراحتی</span>
+      <span class="meter-label" data-i18n="meterUpset">😠 ناراحتی</span>
       <div class="bar"><div id="upsetBar" class="fill upset"></div></div>
       <span id="upsetNum" class="num">0</span>
     </div>
@@ -42,7 +45,7 @@
 
   <div id="canvasWrap">
     <canvas id="game"></canvas>
-    <div id="kissTimer" class="hidden"><div id="kissFill"></div><span>💋 بوسش کن!</span></div>
+    <div id="kissTimer" class="hidden"><div id="kissFill"></div><span data-i18n="kissTimerLabel">💋 بوسش کن!</span></div>
     <div id="toast" class="hidden"></div>
     <div id="hint">انگشتت رو روی مارمولک بکش تا نازش کنی</div>
   </div>
@@ -51,33 +54,45 @@
 
   <div id="startOverlay" class="overlay">
     <div class="panel">
-      <h2>🦎 مارمولک عاشق</h2>
-      <p>یه مارمولک بامزه پشت به تو نشسته و منتظر نازه. با <b>انگشت</b> نازش کن تا سرش رو برگردونه — بعد سریع بوسش کن!</p>
+      <div class="lang-row">
+        <button id="langFaBtn" class="lang-btn active" type="button">فارسی</button>
+        <button id="langEnBtn" class="lang-btn" type="button">English</button>
+      </div>
+      <h2 data-i18n="title">🦎 مارمولک عاشق</h2>
+      <p data-i18n-html="intro">یه مارمولک بامزه پشت به تو نشسته و منتظر نازه. با <b>انگشت</b> نازش کن تا سرش رو برگردونه — بعد سریع بوسش کن!</p>
       <ul>
-        <li>👆 انگشتت رو روی بدن مارمولک نگه دار و بکش؛ سرعت درست رو پیدا کن — نه خیلی تند، نه خیلی کند.</li>
-        <li>💋 وقتی عشق پر شد و مارمولک برگشت، سریع روی لبش بزن.</li>
-        <li>😢 اگه دیر بجنبی قهر می‌کنه؛ سه بار قهر پشت سر هم = مارمولک می‌ره.</li>
-        <li>🦋 پروانه حواسش رو پرت می‌کنه؛ روش نزن، وگرنه حسادت می‌کنه!</li>
-        <li>🍓 توت‌فرنگی که افتاد، با انگشت بکشش سمت دهن مارمولک تا بخوره و پنجرهٔ بوس بعدی طولانی‌تر بشه.</li>
-        <li>✨ نقطه‌های براق روی بدن مارمولک، نقطهٔ محبوبشن — اونجا ناز کنی عشق بیشتری می‌گیری.</li>
+        <li data-i18n="inst1">👆 انگشتت رو روی بدن مارمولک نگه دار و بکش؛ سرعت درست رو پیدا کن — نه خیلی تند، نه خیلی کند.</li>
+        <li data-i18n="inst2">💋 وقتی عشق پر شد و مارمولک برگشت، سریع روی لبش بزن.</li>
+        <li data-i18n="inst3">😢 اگه دیر بجنبی قهر می‌کنه؛ سه بار قهر پشت سر هم = مارمولک می‌ره.</li>
+        <li data-i18n="inst4">🦋 پروانه حواسش رو پرت می‌کنه؛ روش نزن، وگرنه حسادت می‌کنه!</li>
+        <li data-i18n="inst5">🍓 توت‌فرنگی که افتاد، با انگشت بکشش سمت دهن مارمولک تا بخوره و پنجرهٔ بوس بعدی طولانی‌تر بشه.</li>
+        <li data-i18n="inst6">✨ نقطه‌های براق روی بدن مارمولک، نقطهٔ محبوبشن — اونجا ناز کنی عشق بیشتری می‌گیری.</li>
       </ul>
-      <label>اسم مارمولک:
+      <label><span data-i18n="nameLabel">اسم مارمولک:</span>
         <input id="nameInput" type="text" value="مارمولک" maxlength="12">
       </label>
       <br>
-      <button id="startBtn">شروع بازی</button>
+      <button id="startBtn" data-i18n="startBtn">شروع بازی</button>
     </div>
   </div>
 
   <div id="endOverlay" class="overlay hidden">
     <div class="panel">
-      <h2>💔 مارمولک رفت…</h2>
+      <h2 id="endTitle">💔 مارمولک رفت…</h2>
       <p id="endText"></p>
-      <button id="restartBtn">دوباره بازی کن</button>
+      <p id="endLine" class="end-line"></p>
+      <button id="recapBtn" class="recap-btn" type="button" data-i18n="seeNeedsBtn">ببین چی لازم داشت</button>
+      <div id="recapBox" class="recap hidden">
+        <h3 data-i18n="recapTitle">چی لازم داشت؟</h3>
+        <p id="recapFav"></p>
+        <p id="recapSpace"></p>
+        <p id="recapHand"></p>
+      </div>
+      <button id="restartBtn" data-i18n="restartBtn">دوباره ببینش</button>
     </div>
   </div>
 </div>
-<noscript><p style="text-align:center">این بازی به جاوااسکریپت نیاز دارد.</p></noscript>
+<noscript><p style="text-align:center">این بازی به جاوااسکریپت نیاز دارد. · This game needs JavaScript.</p></noscript>
 <script src="game.js"></script>
 <script>
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

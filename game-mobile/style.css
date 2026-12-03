@@ -192,7 +192,7 @@ header h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(60, 30, 60, 0.45);
+  background: linear-gradient(rgba(60, 30, 60, 0.45), rgba(60, 30, 60, 0.45)), url('assets/menu-bg.png') center / cover no-repeat;
   z-index: 10;
   padding: 16px;
 }
@@ -271,3 +271,30 @@ header h1 {
   .panel ul { line-height: 1.75; font-size: 13px; margin: 8px 0; }
   .panel button { margin-top: 10px; padding: 12px 32px; }
 }
+
+/* دوزبانه: دکمه‌های زبان و سازگاری جهت */
+.header-side { display: flex; align-items: center; gap: 8px; }
+.lang-toggle {
+  font-family: inherit; font-size: 13px; font-weight: bold;
+  background: #fff; color: #a3134a; border: 2px solid #ffb3c8;
+  border-radius: 999px; padding: 5px 14px; cursor: pointer;
+  min-height: 36px;
+}
+.lang-toggle:hover { background: #ffeef5; }
+.lang-row { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.panel .lang-btn {
+  font-size: 14px; padding: 7px 22px; margin-top: 0;
+  background: #fff; color: #a3134a; border: 2px solid #ffb3c8; box-shadow: none;
+  min-height: 40px;
+}
+.panel .lang-btn.active { background: #ff5d8f; color: #fff; }
+.panel ul { text-align: start; padding-inline-start: 20px; padding-inline-end: 0; }
+[dir="ltr"] .meter .num { text-align: right; }
+[dir="ltr"] body { font-family: "Segoe UI", Tahoma, sans-serif; }
+
+.panel { background: rgba(255, 248, 240, 0.94); }
+.end-line { font-style: italic; color: #b23a6b; font-size: 17px; }
+.recap-btn { background: #fff !important; color: #b23a6b !important; border: 2px solid #f2a7c3 !important; margin-bottom: 10px; }
+.recap { background: #fff3f8; border: 1px solid #f6c9da; border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; }
+.recap h3 { margin: 4px 0 6px; font-size: 17px; color: #8a2c52; }
+.recap p { margin: 4px 0; font-size: 15px; }
