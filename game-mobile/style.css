@@ -1,0 +1,273 @@
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  overscroll-behavior: none; /* بدون کشیدن صفحه و رفرش ناخواسته هنگام بازی */
+}
+
+body {
+  margin: 0;
+  font-family: Tahoma, "Segoe UI", sans-serif;
+  background: linear-gradient(180deg, #ffeef5 0%, #e8f7ff 100%);
+  color: #4a2c3a;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+#app {
+  max-width: 960px;
+  height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+           calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+header h1 {
+  margin: 4px 0;
+  font-size: clamp(20px, 6vw, 28px);
+}
+
+#stageBadge {
+  background: #fff;
+  border: 2px solid #ffb3c8;
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 13px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+#meters {
+  margin: 6px 0 10px;
+  display: grid;
+  gap: 5px;
+}
+
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meter-label {
+  width: 84px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.meter .bar {
+  flex: 1;
+  height: 15px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #e5c8d4;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.meter .fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  transition: width 0.15s linear;
+}
+
+.fill.love { background: linear-gradient(90deg, #ff8fab, #ff5d8f); }
+.fill.patience { background: linear-gradient(90deg, #7ed491, #58b368); }
+.fill.upset { background: linear-gradient(90deg, #ffb347, #ff7a45); }
+
+.meter .num {
+  width: 28px;
+  text-align: left;
+  font-size: 12px;
+  color: #7a5a68;
+}
+
+#canvasWrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 8px 30px rgba(120, 60, 90, 0.18);
+  border: 3px solid #fff;
+  background: #fff6e9;
+}
+
+#game {
+  display: block;
+  touch-action: none; /* درگ لمسی = ناز کردن، نه اسکرول صفحه */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#hint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.9);
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: clamp(12px, 3.6vw, 14px);
+  white-space: nowrap;
+  max-width: 94%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+#kissTimer {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(70%, 420px);
+  height: 22px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 2px solid #ff5d8f;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+#kissFill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ff8fab, #ff5d8f);
+  transition: width 0.1s linear;
+}
+
+#kissTimer span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: #a3134a;
+}
+
+#toast {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fff;
+  border: 2px solid #ff8fab;
+  color: #a3134a;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-weight: bold;
+  font-size: clamp(13px, 4vw, 15px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: 94%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#status {
+  text-align: center;
+  color: #7a5a68;
+  font-size: 13px;
+  margin: 8px 0 0;
+  min-height: 18px;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(60, 30, 60, 0.45);
+  z-index: 10;
+  padding: 16px;
+}
+
+.hidden { display: none !important; }
+
+.panel {
+  background: #fff8f0;
+  border-radius: 22px;
+  padding: 22px 20px;
+  max-width: 460px;
+  width: 100%;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  text-align: center;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.3);
+}
+
+.panel h2 { margin: 0 0 10px; font-size: clamp(21px, 6vw, 26px); }
+.panel p { line-height: 1.9; margin: 8px 0; }
+
+.panel ul {
+  text-align: right;
+  line-height: 2;
+  font-size: 14px;
+  padding-right: 20px;
+  margin: 12px 0;
+}
+
+.panel label { font-size: 15px; }
+
+.panel input {
+  font-family: inherit;
+  font-size: 16px; /* ۱۶ پیکسل تا iOS هنگام فوکوس زوم نکند */
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px solid #ffb3c8;
+  text-align: center;
+  width: 140px;
+  margin: 6px 0 4px;
+  background: #fff;
+}
+
+.panel button {
+  font-family: inherit;
+  background: #ff5d8f;
+  color: #fff;
+  border: none;
+  padding: 14px 36px;
+  min-height: 52px; /* هدف لمسی راحت */
+  font-size: 18px;
+  font-weight: bold;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+  margin-top: 14px;
+  box-shadow: 0 4px 14px rgba(255, 93, 143, 0.45);
+}
+
+.panel button:hover { background: #f04a7e; }
+.panel button:active { transform: scale(0.97); }
+
+/* گوشی افقی با ارتفاع کم: مترها فشرده تا صحنه جا داشته باشد */
+@media (max-height: 500px) {
+  #meters { grid-template-columns: repeat(3, 1fr); gap: 4px 14px; margin: 4px 0 8px; }
+  .meter-label { width: auto; font-size: 12px; }
+  header h1 { font-size: 19px; }
+  #status { display: none; }
+}
+
+/* صفحهٔ کوتاه: پنل شروع فشرده تا دکمه بدون اسکرول دیده شود */
+@media (max-height: 720px) {
+  .panel { padding: 16px 16px 18px; }
+  .panel h2 { font-size: 20px; margin-bottom: 6px; }
+  .panel p { line-height: 1.7; font-size: 14px; margin: 4px 0; }
+  .panel ul { line-height: 1.75; font-size: 13px; margin: 8px 0; }
+  .panel button { margin-top: 10px; padding: 12px 32px; }
+}
